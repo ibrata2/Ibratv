@@ -80,6 +80,93 @@ public class CinemaPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, WK
 
     static let adSelectors = "ins.adsbygoogle, [id^='google_ads'], [id^='div-gpt-ad'], iframe[src*='doubleclick'], iframe[src*='googlesyndication'], [class*='popunder'], [id*='popunder'], [class*='ad-banner'], [id*='ad-banner'], [class*='advertis'], [id*='advertis'], div[data-ad-slot], amp-ad"
     static let shieldJS = "window.open = function(){ return null; };"
+    // strips betting / bonus overlay ads injected into movie sites (keeps the real player)
+    static let killJS = #"""
+(function(){try{
+  if(window.__ibraKill)return; window.__ibraKill=1;
+  try{window.open=function(){return null};}catch(e){}
+
+  // betting / bonus / casino ad signals (Arabic + English + brands). Deliberately
+  // distinct from streaming words so real player servers are never touched.
+  var KW=["بونص","بونس","مكافأ","تحويل الأموال","تحويل الاموال","اربح","إربح","الربح","راهن","رهان","رهانات",
+    "كازينو","قمار","مراهنات","ربح المال","اسحب","إيداع","سحب فوري","مجاناً $","جايزة","جوائز نقدية","حوّل الأموال",
+    "bonus","casino","betting","\\bbet\\b","jackpot","deposit","wager","gambl","roulette","slots","freebet","promo code",
+    "1xbet","melbet","1win","linebet","betwinner","parimatch","888","22bet","mostbet","betway","stake","pin-up","pinup","jeetbuzz","babu88"];
+  var KRX=new RegExp(KW.join("|"),"i");
+  // hosts of known ad / betting networks that slip past the host list
+  var HRX=/(doubleclick|googlesyndication|adservice|popads|popcash|propellerads|adsterra|hilltopads|exoclick|juicyads|trafficjunky|clickadu|adnxs|onclickmega|mgid|revcontent|outbrain|taboola|1xbet|melbet|1win|linebet|betwinner|mostbet|22bet|parimatch|bet365|stake\.)/i;
+  // player hosts that MUST stay (the real video). extend freely.
+  var SAFE=/(mixdrop|mp4upload|okstream|playmogo|dood|streamtape|vidsrc|voe\.|filemoon|streamwish|vidmoly|uqload|netu|fembed|youtube|youtu\.be|ok\.ru|dailymotion|sendvid|govid|vk\.com|wolfin|dmcdn)/i;
+
+  function hasPlayer(el){
+    if(!el||!el.querySelector)return false;
+    if(el.matches&&el.matches("video,audio"))return true;
+    if(el.querySelector("video,audio"))return true;
+    var f=el.querySelectorAll?el.querySelectorAll("iframe"):[];
+    for(var i=0;i<f.length;i++){var s=f[i].src||"";if(SAFE.test(s))return true;}
+    return false;
+  }
+  function adSignal(el){
+    if(!el||el.nodeType!==1)return false;
+    if(el.tagName==="IFRAME"||el.tagName==="A"){var s=(el.src||el.href||"");if(HRX.test(s))return true;}
+    var t=(el.innerText||el.textContent||"");
+    if(t.length>600)return false;            // long text = real content, not a banner
+    if(KRX.test(t))return true;
+    var a=(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className)||"";
+    var id=el.id||"";
+    if(KRX.test(a+" "+id))return true;
+    var links=el.querySelectorAll?el.querySelectorAll("a[href],iframe[src]"):[];
+    for(var i=0;i<links.length;i++){var u=links[i].getAttribute("href")||links[i].getAttribute("src")||"";if(HRX.test(u))return true;}
+    return false;
+  }
+  function overlayish(el){
+    try{var c=getComputedStyle(el);
+      if(c.position!=="fixed"&&c.position!=="absolute"&&c.position!=="sticky")return false;
+      var z=parseInt(c.zIndex,10)||0;
+      var r=el.getBoundingClientRect();
+      var big=r.width*r.height>40000;             // sizeable box
+      return (z>=1000)||big;
+    }catch(e){return false;}
+  }
+  function kill(el){
+    if(!el||el.nodeType!==1||el===document.body||el===document.documentElement)return;
+    if(hasPlayer(el))return;
+    try{el.remove();}catch(e){try{el.style.setProperty("display","none","important");}catch(_){}}
+  }
+  // for a flagged node, climb to the overlay wrapper (but stop before the player / body)
+  function target(el){
+    var n=el,hops=0;
+    while(n&&n.parentElement&&hops<6){
+      if(n.parentElement===document.body||n.parentElement===document.documentElement)break;
+      if(overlayish(n))return n;
+      if(hasPlayer(n.parentElement))break;
+      n=n.parentElement;hops++;
+    }
+    return overlayish(el)?el:el;
+  }
+  function scan(root){
+    try{
+      var nodes=(root||document).querySelectorAll("iframe,a,div,section,aside,ins");
+      for(var i=0;i<nodes.length;i++){var el=nodes[i];
+        if(hasPlayer(el))continue;
+        if(adSignal(el)){var t=target(el);if(!hasPlayer(t))kill(t);}
+      }
+    }catch(e){}
+  }
+  function pass(){scan(document);}
+  var mo=new MutationObserver(function(m){
+    for(var i=0;i<m.length;i++){var ad=m[i].addedNodes;for(var j=0;j<ad.length;j++){var n=ad[j];
+      if(n.nodeType!==1)continue;
+      if(hasPlayer(n))continue;
+      if(adSignal(n)){var t=target(n);if(!hasPlayer(t))kill(t);} else scan(n);
+    }}
+  });
+  function start(){try{mo.observe(document.documentElement,{childList:true,subtree:true});}catch(e){} pass();}
+  if(document.body)start(); else document.addEventListener("DOMContentLoaded",start);
+  var n=0,iv=setInterval(function(){pass();if(++n>20)clearInterval(iv);},700); // first ~14s, then stop
+}catch(e){}})();
+
+"""#
 
     override public func load() {
         if let path = Bundle.main.path(forResource: "adblock-hosts", ofType: "txt", inDirectory: "public"),
@@ -140,6 +227,7 @@ public class CinemaPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, WK
             if blocking {
                 if let r = self.rules { cfg.userContentController.add(r) }
                 cfg.userContentController.addUserScript(WKUserScript(source: CinemaPlugin.shieldJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+                cfg.userContentController.addUserScript(WKUserScript(source: CinemaPlugin.killJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
             }
             let w = WKWebView(frame: .zero, configuration: cfg)
             w.navigationDelegate = self

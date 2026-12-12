@@ -1,6 +1,6 @@
 {
   "name": "ibratv",
-  "version": "2.7.9",
+  "version": "2.8.0",
   "description": "IBRATV — مشغل تلفزيون مباشر بواجهة زجاجية حمراء",
   "main": "electron/main.cjs",
   "author": "Ibrahim Al-Khazraji (IBRAPROGRAM)",

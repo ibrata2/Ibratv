@@ -294,3 +294,26 @@ syndication.exdynsrv.com
 uptodown-ads.com
 xadsmart.com
 yandexadexchange.net
+# betting / popunder networks seen on Arabic movie sites
+propellerads.com
+onclickmega.com
+onclicksuper.com
+popads.net
+popcash.net
+adsterra.com
+hilltopads.net
+hilltopads.com
+clickadu.com
+juicyads.com
+exoclick.com
+exosrv.com
+trafficjunky.com
+trafficjunky.net
+adnxs.com
+mgid.com
+dolohen.com
+galaksion.com
+admaven.com
+ad-maven.com
+bidvertiser.com
+poweredby.jads.co
